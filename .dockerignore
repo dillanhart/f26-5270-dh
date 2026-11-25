@@ -1,0 +1,13 @@
+.git
+.venv
+.vscode
+__pycache__
+.pytest_cache
+logs
+screenshots
+sample-requests
+sample-requests.zip
+producer.jar
+*.pdf
+aws.env
+tests

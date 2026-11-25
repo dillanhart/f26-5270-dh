@@ -8,11 +8,11 @@ import os
 from typing import Optional, Sequence
 from consumer import Consumer
 from processor import RequestProcessor
-from request_source import S3RequestSource
+from request_source import S3RequestSource, SqsRequestSource
 from widget_store import DynamoWidgetStore, S3WidgetStore
 
 
-DEFAULT_PROFILE = "default"
+DEFAULT_PROFILE = None
 DEFAULT_REGION = "us-east-1"
 DEFAULT_POLL_INTERVAL_MS = 100
 DEFAULT_LOG_FILE = "logs/consumer.log"
@@ -25,7 +25,8 @@ STORAGE_DYNAMODB = "dynamodb"
 class ConsumerConfig:
     profile: str
     region: str
-    request_bucket: str
+    request_bucket: Optional[str]
+    request_queue: Optional[str]
     storage: str
     widget_bucket: Optional[str]
     dynamodb_table: Optional[str]
@@ -53,15 +54,19 @@ def build_parser() -> argparse.ArgumentParser:
             "examples:\n"
             "  python cli.py -rb usu-cs5270-blue-requests -wb usu-cs5270-blue-web\n"
             "  python cli.py -rb usu-cs5270-blue-requests -dwt widgets -mrt 60000"
+            "  python cli.py -rq cs5270-requests -dwt widgets\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-p", "--profile", default=DEFAULT_PROFILE,
-                        help=f"AWS profile to use for credentials (default={DEFAULT_PROFILE})")
+                        help=f"default: standard AWS credential lookup (default={DEFAULT_PROFILE})")
     parser.add_argument("-r", "--region", default=DEFAULT_REGION,
                         help=f"AWS region (default={DEFAULT_REGION})")
-    parser.add_argument("-rb", "--request-bucket", required=True,
-                        help="Bucket 2: bucket that contains widget requests")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("-rb", "--request-bucket",
+                        help="Bucket 2: read widget requests from this bucket")
+    source.add_argument("-rq", "--request-queue",
+                        help="read widget requests from this SQS queue")
 
     storage = parser.add_mutually_exclusive_group(required=True)
     storage.add_argument("-wb", "--widget-bucket",
@@ -88,6 +93,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> ConsumerConfig:
         profile=args.profile,
         region=args.region,
         request_bucket=args.request_bucket,
+        request_queue=args.request_queue,
         storage=STORAGE_S3 if args.widget_bucket else STORAGE_DYNAMODB,
         widget_bucket=args.widget_bucket,
         dynamodb_table=args.dynamodb_widget_table,
@@ -119,7 +125,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     session = boto3.Session(profile_name=config.profile, region_name=config.region)
     s3 = session.client("s3")
 
-    source = S3RequestSource(s3, config.request_bucket)
+    if config.request_queue:
+        source = SqsRequestSource(session.client("sqs"), config.request_queue)
+    else:
+        source = S3RequestSource(s3, config.request_bucket)
 
     if config.storage == STORAGE_S3:
         store = S3WidgetStore(s3, config.widget_bucket)

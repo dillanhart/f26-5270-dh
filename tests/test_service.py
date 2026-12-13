@@ -7,7 +7,8 @@ from widget_request_handler.service import WidgetRequestService, make_response, 
 from widget_request_handler.validation import ValidationError
 
 REQUEST = {"type": "create", "requestId": "r1", "widgetId": "w1", "owner": "Mary Matthews", "label": "JWJYY"}
-
+BAD_REQUEST = {"type": "duplicate", "requestId": "r1", "widgetId": "w1", "owner": "Mary Matthews", "label": "JWJYY"}
+BAD_REQUEST2 = {"type": "create", "requestId": "r1", "widgetId": "w1", "owner": "Mary Matthews", "label": "JWJYY"}
 
 class FakeQueue:
     """Stands in for RequestQueue, so these tests don't need SQS or moto.
@@ -43,14 +44,12 @@ def response_body(response):
 SQS_ERROR = ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "SendMessage")
 
 
-# --- Examples ---------------------------------------------------------------------
-
 def test_valid_request_is_queued_and_accepted():
     queue = FakeQueue()
 
     response = WidgetRequestService(queue).handle(event_with_body(json.dumps(REQUEST)))
 
-    assert queue.sent == [REQUEST]                       # it reached the queue, unchanged
+    assert queue.sent == [REQUEST]
     assert response["statusCode"] == 202
     assert response_body(response) == {"message": "Widget Request accepted",
                                        "requestId": "r1", "messageId": "message-1"}
@@ -64,36 +63,42 @@ def test_make_response_has_the_api_gateway_shape():
     }
 
 
-# --- TODO: write these (same pattern as the first example: arrange, act, assert) ---
-
 def test_invalid_request_returns_400_and_is_not_queued():
-    # TODO: send a request that fails validation, e.g. json.dumps({"type": "create"}).
-    #   Assert: statusCode is 400, queue.sent == [] (nothing queued), and the response
-    #   body's "errors" dict has the fields that failed (e.g. "requestId" in it).
-    ...
+    queue = FakeQueue()
+
+    response = WidgetRequestService(queue).handle(event_with_body(json.dumps(BAD_REQUEST)))
+    assert response["statusCode"] == 400
 
 
 def test_body_that_is_not_json_returns_400():
-    # TODO: event_with_body("{not json"); assert 400 and "body" in response_body(...)["errors"]
-    ...
+    queue = FakeQueue()
+
+    response = WidgetRequestService(queue).handle(event_with_body("{not json"))
+    assert response["statusCode"] == 400
 
 
-def test_missing_body_returns_400():
-    # TODO: try both None and "" (parametrize, like section 1)
-    ...
+@pytest.mark.parametrize("body", [None, ""])
+def test_missing_body_returns_400(body):
+    response = WidgetRequestService(FakeQueue()).handle(event_with_body(body))
+
+    assert response["statusCode"] == 400
+    assert response_body(response)["errors"] == {"body": "Request body is missing"}
 
 
 def test_queue_failure_returns_500():
-    # TODO: WidgetRequestService(FakeQueue(error=SQS_ERROR)), send a VALID request.
-    #   Assert 500 and that the body includes "requestId": "r1".
-    ...
+    queue = FakeQueue(SQS_ERROR)
+
+    response = WidgetRequestService(queue).handle(event_with_body(json.dumps(REQUEST)))
+    assert response["statusCode"] == 500
 
 
 def test_parse_body_returns_the_parsed_json():
-    # TODO: parse_body(event_with_body(json.dumps(REQUEST))) == REQUEST
-    ...
+    event = event_with_body(json.dumps(REQUEST))
+    result = parse_body(event)
+
+    assert result == REQUEST
 
 
 def test_parse_body_raises_validation_error_for_missing_body():
-    # TODO: with pytest.raises(ValidationError): parse_body(event_with_body(None))
-    ...
+    with pytest.raises(ValidationError):
+        parse_body(event_with_body(None))

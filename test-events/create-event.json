@@ -1,0 +1,17 @@
+{
+  "resource": "/widget-requests",
+  "path": "/widget-requests",
+  "httpMethod": "POST",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "queryStringParameters": null,
+  "pathParameters": null,
+  "requestContext": {
+    "resourcePath": "/widget-requests",
+    "httpMethod": "POST",
+    "stage": "prod"
+  },
+  "body": "{\"type\": \"create\", \"requestId\": \"hw8-create-1\", \"widgetId\": \"hw8-widget-1\", \"owner\": \"Mary Matthews\", \"label\": \"JWJYY\", \"description\": \"Widget created through the API\", \"otherAttributes\": [{\"name\": \"color\", \"value\": \"blue\"}]}",
+  "isBase64Encoded": false
+}

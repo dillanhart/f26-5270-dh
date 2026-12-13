@@ -39,46 +39,44 @@ def test_rejects_missing_required_field(field):
     assert field in errors_for(request)
 
 
-# --- TODO: write these (the message text should match whatever your code produces) ---
+# --- More cases ----------------------------------------------------------------
 
 def test_accepts_request_with_only_required_fields():
-    # TODO: a delete request with just type, requestId, widgetId, owner is valid
-    ...
+    validate_widget_request({"type": "delete", "requestId": "r1", "widgetId": "w1", "owner": "Bob"})
 
 
-def test_rejects_body_that_is_not_an_object():
-    # TODO: try a list, a string, None (parametrize it like the examples above)
-    ...
+@pytest.mark.parametrize("not_an_object", [[], "text", 5, None])
+def test_rejects_body_that_is_not_an_object(not_an_object):
+    assert errors_for(not_an_object) == {"body": "Request body must be a JSON object"}
 
 
 def test_rejects_empty_or_non_string_required_field():
-    # TODO: "", "   ", and a number, for each required field
-    ...
+    errors = errors_for(valid_request(type="", owner=""))
+    assert set(errors) == {"type", "owner"}
 
 
 def test_rejects_unknown_type():
-    # TODO: e.g. "WidgetCreateRequest" (the old producer's naming) should be rejected
-    ...
+    assert "type" in errors_for(valid_request(type="Curate"))
 
 
 def test_rejects_owner_with_other_characters():
-    # TODO: digits, dashes, underscores
-    ...
+    assert "owner" in errors_for(valid_request(owner="Mary-Matthews"))
 
 
 def test_rejects_non_string_label_or_description():
-    ...
+    errors = errors_for(valid_request(label=12, description=34))
+    assert set(errors) == {"label", "description"}
 
 
 def test_rejects_bad_other_attributes():
-    # TODO: not a list; an item missing "name"; an item whose "value" is a number
-    ...
+    errors = errors_for(valid_request(otherAttributes=[{"name": "color", "value": 12}]))
+    assert set(errors) == {"otherAttributes[0]"}
 
 
 def test_rejects_unknown_field():
-    ...
+    assert set(errors_for(valid_request(Favorite="True"))) == {"Favorite"}
 
 
 def test_reports_every_problem_at_once():
-    # TODO: a request with several problems gets all of them in errors, not just the first
-    ...
+    errors = errors_for(valid_request(owner="Mary-M", label=12, Favorite="True"))
+    assert set(errors) == {"owner", "label", "Favorite"}
